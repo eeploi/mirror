@@ -61,7 +61,7 @@ func NewReport(src config.Source, r sync.Result, hold *config.Hold) Report {
 }
 
 // The page's only script is Tailwind's browser build, pinned to one version and its hash.
-var page = template.Must(template.New("page").Funcs(template.FuncMap{"domain": domain}).Parse(`<!DOCTYPE html>
+var page = template.Must(template.New("page").Funcs(template.FuncMap{"domain": domain, "when": when}).Parse(`<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -83,8 +83,8 @@ also as <a class="underline decoration-neutral-300 underline-offset-2 hover:deco
 {{range .Sources}}<tr class="align-top *:px-3 *:py-2.5">
 <td class="whitespace-nowrap"><code>{{.Name}}</code></td>
 <td><a class="underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500" href="{{.URL}}">{{domain .URL}}</a> <code class="text-neutral-500">{{.Suite}}</code></td>
-<td class="whitespace-nowrap"><code>{{.Live}}</code></td>
-<td class="whitespace-nowrap"><code>{{.Publisher}}</code></td>
+<td class="whitespace-nowrap"><code title="{{.Live}}">{{when .Live}}</code></td>
+<td class="whitespace-nowrap">{{if and .Live (eq .Publisher .Live)}}<span class="text-emerald-700" title="same as live">✓</span>{{else}}<code title="{{.Publisher}}">{{when .Publisher}}</code>{{end}}</td>
 <td class="min-w-48 {{if eq .Status "behind"}}text-red-700{{else if eq .Status "held"}}text-amber-700{{end}}">{{if .Hold}}held until {{.Hold.Until}} because {{.Hold.Reason}}{{else}}{{.Status}}{{end}}{{if .Error}}<br><span class="text-red-700">last run failed: {{.Error}}</span>{{end}}</td>
 <td class="whitespace-nowrap"><code>{{.Package}}</code><br><code>{{.Version}}</code></td>
 </tr>
@@ -94,6 +94,14 @@ also as <a class="underline decoration-neutral-300 underline-offset-2 hover:deco
 </body>
 </html>
 `))
+
+// when shows a snapshot, such as 20261210T205629Z, as 2026-12-10 20:56.
+func when(snapshot string) string {
+	if t, err := time.Parse("20060102T150405Z", snapshot); err == nil {
+		return t.Format("2006-01-02 15:04")
+	}
+	return snapshot
+}
 
 // domain is the URL's host, the publisher's name on the page.
 func domain(raw string) string {
