@@ -1,0 +1,9 @@
+# The apt sources to copy, one per line:
+# name  publisher URL  suite  components  CPUs  key file  main package
+nginx       https://nginx.org/packages/ubuntu          resolute       nginx          amd64,arm64  keys/nginx.asc       nginx
+sury-php    https://packages.sury.org/php              resolute       main           amd64,arm64  keys/sury-php.asc    php8.5-fpm
+nodesource  https://deb.nodesource.com/node_24.x       nodistro       main           amd64,arm64  keys/nodesource.asc  nodejs
+redis       https://packages.redis.io/deb              resolute       main           amd64,arm64  keys/redis.asc       redis-server
+mariadb     https://deb.mariadb.org/12.3/ubuntu        resolute       main           amd64,arm64  keys/mariadb.asc     mariadb-server
+mysql       https://repo.mysql.com/apt/ubuntu          resolute       mysql-9.7-lts  amd64        keys/mysql.asc       mysql-server
+pgdg        https://apt.postgresql.org/pub/repos/apt   resolute-pgdg  main           amd64,arm64  keys/pgdg.asc        postgresql-18
