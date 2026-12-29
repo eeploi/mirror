@@ -1,0 +1,12 @@
+{
+  "date": "Sat, 26 Dec 2026 17:32:06 UTC",
+  "sha256": "0a86c3546c59ccbb5f3504c6648153b82b470eb170d2776ef2f5a2f877bd1928",
+  "newest": {
+    "snapshot": "20261226T173206Z",
+    "version": "18.7-1.pgdg26.04+5"
+  },
+  "live": {
+    "snapshot": "20261226T173206Z",
+    "version": "18.7-1.pgdg26.04+5"
+  }
+}
