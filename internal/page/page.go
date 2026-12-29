@@ -70,11 +70,18 @@ var page = template.Must(template.New("page").Funcs(template.FuncMap{"domain": d
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js" integrity="sha384-t+qLIxS5zM/KF99/doWY+dxTsavdvgayaZt8A9ntLsUjEkiXzYl5M3Ij8zVFPL9j" crossorigin="anonymous"></script>
 </head>
 <body class="mx-auto max-w-7xl px-4 py-10 text-neutral-800 antialiased">
-<h1 class="text-2xl font-semibold tracking-tight text-neutral-900">mirror.eeloo.org</h1>
-<p class="mt-3 max-w-3xl leading-relaxed text-neutral-600">Copies of {{len .Sources}} apt sources, with each publisher's signatures unchanged. Last run: {{.Run}}.
-Source: <a class="underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500" href="https://github.com/eeploi/mirror">github.com/eeploi/mirror</a>,
-also as <a class="underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500" href="manifest.json">manifest.json</a>.</p>
-<div class="mt-8 overflow-x-auto">
+<header class="border-b border-neutral-200 pb-6">
+<h1 class="text-3xl font-semibold tracking-tight text-neutral-900">mirror.eeloo.org</h1>
+<p class="mt-2 text-lg text-neutral-600">Copies of {{len .Sources}} apt sources, with each publisher's signatures unchanged.</p>
+<p class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-neutral-500">
+<span>Last run <time class="font-mono text-neutral-700" datetime="{{.Run}}">{{when .Run}}</time> UTC</span>
+<span aria-hidden="true">·</span>
+<a class="underline decoration-neutral-300 underline-offset-2 hover:text-neutral-800 hover:decoration-neutral-500" href="https://github.com/eeploi/mirror">github.com/eeploi/mirror</a>
+<span aria-hidden="true">·</span>
+<a class="underline decoration-neutral-300 underline-offset-2 hover:text-neutral-800 hover:decoration-neutral-500" href="manifest.json">manifest.json</a>
+</p>
+</header>
+<div class="mt-6 overflow-x-auto">
 <table class="w-full text-left text-sm">
 <thead class="border-b border-neutral-300 text-neutral-500">
 <tr class="*:whitespace-nowrap *:px-3 *:py-2 *:font-medium"><th>Source</th><th>Publisher</th><th>Live snapshot</th><th>Newest at the publisher</th><th>Status</th><th>Version</th></tr>
@@ -95,12 +102,14 @@ also as <a class="underline decoration-neutral-300 underline-offset-2 hover:deco
 </html>
 `))
 
-// when shows a snapshot, such as 20261210T205629Z, as 2026-12-10 20:56.
-func when(snapshot string) string {
-	if t, err := time.Parse("20060102T150405Z", snapshot); err == nil {
-		return t.Format("2006-01-02 15:04")
+// when shows a snapshot, such as 20261210T205629Z, or a run time as 2026-12-10 20:56.
+func when(s string) string {
+	for _, layout := range []string{"20060102T150405Z", time.RFC3339} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.UTC().Format("2006-01-02 15:04")
+		}
 	}
-	return snapshot
+	return s
 }
 
 // domain is the URL's host, the publisher's name on the page.
