@@ -9,7 +9,7 @@ Copies seven apt sources to an R2 bucket served at [mirror.eeloo.org](https://mi
 ## Run
 
 ```sh
-go run . sync -gpgv /usr/bin/gpgv
+go run ./cmd/mirror sync -gpgv /usr/bin/gpgv
 ```
 
 It reads `sources`, `holds` and `state/`, and needs `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_R2_ACCESS_KEY_ID` and `CLOUDFLARE_R2_SECRET_ACCESS_KEY`. The `sync` workflow runs it every hour, and commits `state/` when a source changes.

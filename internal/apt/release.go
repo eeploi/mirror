@@ -1,4 +1,5 @@
-package main
+// Package apt reads InRelease, Release and Packages files, and checks an InRelease signature.
+package apt
 
 import (
 	"bufio"
@@ -54,9 +55,9 @@ func checkClearsigned(raw []byte) error {
 	return nil
 }
 
-// verify checks an InRelease with gpgv and the pinned key, and returns the text gpgv verified.
+// Verify checks an InRelease with gpgv and the pinned key, and returns the text gpgv verified.
 // gpgv runs with an absolute path, its own empty home and only LC_ALL in its environment.
-func verify(ctx context.Context, gpgv string, keyring, raw []byte) ([]byte, error) {
+func Verify(ctx context.Context, gpgv string, keyring, raw []byte) ([]byte, error) {
 	if err := checkClearsigned(raw); err != nil {
 		return nil, err
 	}
@@ -128,9 +129,9 @@ func goodSignature(status []byte) error {
 	return nil
 }
 
-// dearmor turns an ASCII-armored key file into the binary keyring gpgv reads, checking each
+// Dearmor turns an ASCII-armored key file into the binary keyring gpgv reads, checking each
 // block's CRC.
-func dearmor(armored []byte) ([]byte, error) {
+func Dearmor(armored []byte) ([]byte, error) {
 	var out []byte
 	sc := bufio.NewScanner(bytes.NewReader(armored))
 	blocks := 0
@@ -186,8 +187,8 @@ func crc24(data []byte) uint32 {
 	return crc & 0xFFFFFF
 }
 
-// parseRelease reads the fields the sync needs from a Release text.
-func parseRelease(text []byte) (*Release, error) {
+// ParseRelease reads the fields the sync needs from a Release text.
+func ParseRelease(text []byte) (*Release, error) {
 	r := &Release{}
 	field := ""
 	sc := bufio.NewScanner(bytes.NewReader(text))

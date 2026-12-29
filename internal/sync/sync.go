@@ -1,4 +1,5 @@
-package main
+// Package sync copies an apt source to the bucket, with snapshots and holds.
+package sync
 
 import (
 	"bytes"
@@ -16,49 +17,54 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/eeploi/mirror/internal/apt"
+	"github.com/eeploi/mirror/internal/config"
+	"github.com/eeploi/mirror/internal/store"
 )
 
 const userAgent = "mirror-sync (+https://github.com/eeploi/mirror)"
 
-type syncer struct {
-	store   Store
-	client  *http.Client
-	gpgv    string
-	workers int
-	wait    time.Duration // before another try; 5 s when zero
-	logf    func(format string, args ...any)
+// Syncer syncs sources to a bucket.
+type Syncer struct {
+	Store   store.Store
+	Client  *http.Client
+	GPGV    string
+	Workers int
+	Wait    time.Duration // before another try; 5 s when zero
+	Logf    func(format string, args ...any)
 }
 
-// result is what one source's sync did.
-type result struct {
-	state     State
-	publisher string // the publisher's newest snapshot, as far as this run knows
-	err       error
+// Result is what one source's sync did.
+type Result struct {
+	State     State
+	Publisher string // the publisher's newest snapshot, as far as this run knows
+	Err       error
 }
 
-// source syncs one source: a new InRelease becomes a snapshot, then live unless held. The state it
+// Source syncs one source: a new InRelease becomes a snapshot, then live unless held. The state it
 // returns holds every step that succeeded, also when a later one failed.
-func (s *syncer) source(ctx context.Context, src Source, st State, hold *Hold) result {
-	r := result{state: st, publisher: st.Newest.Snapshot}
-	r.err = s.update(ctx, src, &r, hold)
+func (s *Syncer) Source(ctx context.Context, src config.Source, st State, hold *config.Hold) Result {
+	r := Result{State: st, Publisher: st.Newest.Snapshot}
+	r.Err = s.update(ctx, src, &r, hold)
 	return r
 }
 
-func (s *syncer) update(ctx context.Context, src Source, r *result, hold *Hold) error {
+func (s *Syncer) update(ctx context.Context, src config.Source, r *Result, hold *config.Hold) error {
 	raw, base, err := s.fetchInRelease(ctx, src)
 	if err != nil {
 		return err
 	}
 	sum := sha256hex(raw)
-	if sum == r.state.SHA256 {
-		s.logf("%s: InRelease unchanged", src.Name)
+	if sum == r.State.SHA256 {
+		s.Logf("%s: InRelease unchanged", src.Name)
 		return s.applyLive(ctx, src, r, hold)
 	}
-	text, err := verify(ctx, s.gpgv, src.keyring, raw)
+	text, err := apt.Verify(ctx, s.GPGV, src.Keyring, raw)
 	if err != nil {
 		return err
 	}
-	rel, err := parseRelease(text)
+	rel, err := apt.ParseRelease(text)
 	if err != nil {
 		return err
 	}
@@ -69,13 +75,13 @@ func (s *syncer) update(ctx context.Context, src Source, r *result, hold *Hold) 
 	if err != nil {
 		return err
 	}
-	r.publisher = id
+	r.Publisher = id
 	switch {
-	case id <= r.state.Newest.Snapshot:
+	case id <= r.State.Newest.Snapshot:
 		// A publisher's mirror can lag behind another: never go back.
-		s.logf("%s: the publisher's InRelease (%s) is not newer than ours (%s); kept ours", src.Name, id, r.state.Newest.Snapshot)
+		s.Logf("%s: the publisher's InRelease (%s) is not newer than ours (%s); kept ours", src.Name, id, r.State.Newest.Snapshot)
 	default:
-		s.logf("%s: new InRelease %s", src.Name, id)
+		s.Logf("%s: new InRelease %s", src.Name, id)
 		files, err := s.fetchIndexes(ctx, src, base, rel)
 		if err != nil {
 			return err
@@ -90,15 +96,15 @@ func (s *syncer) update(ctx context.Context, src Source, r *result, hold *Hold) 
 		if err := s.writeSnapshot(ctx, src, id, files, raw); err != nil {
 			return err
 		}
-		r.state.Date, r.state.SHA256 = rel.Date, sum
-		r.state.Newest = Snap{Snapshot: id, Version: mainVersion(pkgs, src.Package)}
+		r.State.Date, r.State.SHA256 = rel.Date, sum
+		r.State.Newest = Snap{Snapshot: id, Version: mainVersion(pkgs, src.Package)}
 	}
 	return s.applyLive(ctx, src, r, hold)
 }
 
 // fetchInRelease returns the InRelease and the base URL for the rest of this run: after a
 // redirect, every file comes from where the InRelease came from.
-func (s *syncer) fetchInRelease(ctx context.Context, src Source) ([]byte, string, error) {
+func (s *Syncer) fetchInRelease(ctx context.Context, src config.Source) ([]byte, string, error) {
 	suffix := "dists/" + src.Suite + "/InRelease"
 	raw, final, err := s.get(ctx, src.URL+suffix, 16<<20)
 	if err != nil {
@@ -110,14 +116,14 @@ func (s *syncer) fetchInRelease(ctx context.Context, src Source) ([]byte, string
 	base := src.URL
 	if strings.HasSuffix(final, "/"+suffix) && final != src.URL+suffix {
 		base = strings.TrimSuffix(final, suffix)
-		s.logf("%s: files from %s", src.Name, base)
+		s.Logf("%s: files from %s", src.Name, base)
 	}
 	return raw, base, nil
 }
 
 // fetchIndexes fetches and checks each index file InRelease lists for the source's components. A
 // listed variant the publisher doesn't serve is skipped, as long as one variant of each is there.
-func (s *syncer) fetchIndexes(ctx context.Context, src Source, base string, rel *Release) (map[string][]byte, error) {
+func (s *Syncer) fetchIndexes(ctx context.Context, src config.Source, base string, rel *apt.Release) (map[string][]byte, error) {
 	files := map[string][]byte{}
 	served := map[string]bool{}
 	var groups []string
@@ -125,13 +131,13 @@ func (s *syncer) fetchIndexes(ctx context.Context, src Source, base string, rel 
 		if !inComponents(src, f.Path) {
 			continue
 		}
-		g := indexGroup(f.Path)
+		g := apt.IndexGroup(f.Path)
 		if _, ok := served[g]; !ok {
 			served[g] = false
 			groups = append(groups, g)
 		}
 		data, _, err := s.get(ctx, base+"dists/"+src.Suite+"/"+f.Path, f.Size)
-		if errors.Is(err, errNotFound) {
+		if errors.Is(err, store.ErrNotFound) {
 			continue
 		}
 		if err != nil {
@@ -151,7 +157,7 @@ func (s *syncer) fetchIndexes(ctx context.Context, src Source, base string, rel 
 	return files, nil
 }
 
-func inComponents(src Source, p string) bool {
+func inComponents(src config.Source, p string) bool {
 	for _, c := range src.Components {
 		if strings.HasPrefix(p, c+"/") {
 			return true
@@ -162,13 +168,13 @@ func inComponents(src Source, p string) bool {
 
 // readPackages reads every package of the source's components and CPUs, and of "all", from a set
 // of index files. A file listed twice must be the same file.
-func readPackages(src Source, files map[string][]byte) ([]Package, error) {
-	var out []Package
-	seen := map[string]Package{}
+func readPackages(src config.Source, files map[string][]byte) ([]apt.Package, error) {
+	var out []apt.Package
+	seen := map[string]apt.Package{}
 	for _, c := range src.Components {
 		for _, cpu := range append(slices.Clone(src.CPUs), "all") {
 			group := c + "/binary-" + cpu + "/Packages"
-			data, ok, err := readIndex(files, group)
+			data, ok, err := apt.ReadIndex(files, group)
 			if err != nil {
 				return nil, err
 			}
@@ -178,7 +184,7 @@ func readPackages(src Source, files map[string][]byte) ([]Package, error) {
 				}
 				return nil, fmt.Errorf("%s: not in InRelease", group)
 			}
-			pkgs, err := parsePackages(data)
+			pkgs, err := apt.ParsePackages(data)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", group, err)
 			}
@@ -198,10 +204,10 @@ func readPackages(src Source, files map[string][]byte) ([]Package, error) {
 }
 
 // mainVersion is the highest version of a package.
-func mainVersion(pkgs []Package, name string) string {
+func mainVersion(pkgs []apt.Package, name string) string {
 	best := ""
 	for _, p := range pkgs {
-		if p.Name == name && (best == "" || compareVersions(p.Version, best) > 0) {
+		if p.Name == name && (best == "" || apt.CompareVersions(p.Version, best) > 0) {
 			best = p.Version
 		}
 	}
@@ -210,12 +216,12 @@ func mainVersion(pkgs []Package, name string) string {
 
 // copyPackages copies each package the bucket doesn't have yet. One already there must have the
 // size (and, when the bucket gives it, the MD5) the index lists; the pool is never overwritten.
-func (s *syncer) copyPackages(ctx context.Context, src Source, base string, pkgs []Package) error {
-	have, err := s.store.List(ctx, src.Name+"/")
+func (s *Syncer) copyPackages(ctx context.Context, src config.Source, base string, pkgs []apt.Package) error {
+	have, err := s.Store.List(ctx, src.Name+"/")
 	if err != nil {
 		return err
 	}
-	var todo []Package
+	var todo []apt.Package
 	var size int64
 	for _, p := range pkgs {
 		o, ok := have[src.Name+"/"+p.Filename]
@@ -231,7 +237,7 @@ func (s *syncer) copyPackages(ctx context.Context, src Source, base string, pkgs
 			return fmt.Errorf("%s: the bucket's copy has another MD5 than the index", p.Filename)
 		}
 	}
-	s.logf("%s: %d packages, %d new (%.1f MB)", src.Name, len(pkgs), len(todo), float64(size)/1e6)
+	s.Logf("%s: %d packages, %d new (%.1f MB)", src.Name, len(pkgs), len(todo), float64(size)/1e6)
 
 	parent := ctx
 	ctx, cancel := context.WithCancel(ctx)
@@ -241,9 +247,9 @@ func (s *syncer) copyPackages(ctx context.Context, src Source, base string, pkgs
 		once  sync.Once
 		first error
 		done  atomic.Int64
-		jobs  = make(chan Package)
+		jobs  = make(chan apt.Package)
 	)
-	for range max(1, s.workers) {
+	for range max(1, s.Workers) {
 		wg.Go(func() {
 			for p := range jobs {
 				if err := s.copyPackage(ctx, src, base, p); err != nil {
@@ -251,7 +257,7 @@ func (s *syncer) copyPackages(ctx context.Context, src Source, base string, pkgs
 					continue
 				}
 				if n := done.Add(1); n%500 == 0 {
-					s.logf("%s: %d of %d new packages copied", src.Name, n, len(todo))
+					s.Logf("%s: %d of %d new packages copied", src.Name, n, len(todo))
 				}
 			}
 		})
@@ -273,7 +279,7 @@ feed:
 }
 
 // copyPackage downloads a package to a temporary file, checks its size and SHA-256, and uploads it.
-func (s *syncer) copyPackage(ctx context.Context, src Source, base string, p Package) error {
+func (s *Syncer) copyPackage(ctx context.Context, src config.Source, base string, p apt.Package) error {
 	f, err := os.CreateTemp("", "mirror-*")
 	if err != nil {
 		return err
@@ -308,25 +314,25 @@ func (s *syncer) copyPackage(ctx context.Context, src Source, base string, p Pac
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	return s.store.Put(ctx, src.Name+"/"+p.Filename, f, n, contentType(p.Filename), cacheImmutable)
+	return s.Store.Put(ctx, src.Name+"/"+p.Filename, f, n, contentType(p.Filename), store.CacheImmutable)
 }
 
-func snapshotPrefix(src Source, id string) string {
+func snapshotPrefix(src config.Source, id string) string {
 	return "snapshots/" + src.Name + "/" + id + "/dists/" + src.Suite + "/"
 }
 
 // writeSnapshot writes the index files, then the InRelease. A snapshot already there with the same
 // InRelease is complete: a run that failed after writing it.
-func (s *syncer) writeSnapshot(ctx context.Context, src Source, id string, files map[string][]byte, raw []byte) error {
+func (s *Syncer) writeSnapshot(ctx context.Context, src config.Source, id string, files map[string][]byte, raw []byte) error {
 	prefix := snapshotPrefix(src, id)
-	old, err := s.store.Get(ctx, prefix+"InRelease")
+	old, err := s.Store.Get(ctx, prefix+"InRelease")
 	switch {
 	case err == nil && bytes.Equal(old, raw):
-		s.logf("%s: snapshot %s was already written", src.Name, id)
+		s.Logf("%s: snapshot %s was already written", src.Name, id)
 		return nil
 	case err == nil:
 		return fmt.Errorf("snapshot %s exists with another InRelease", id)
-	case !errors.Is(err, errNotFound):
+	case !errors.Is(err, store.ErrNotFound):
 		return err
 	}
 	paths := make([]string, 0, len(files))
@@ -335,26 +341,26 @@ func (s *syncer) writeSnapshot(ctx context.Context, src Source, id string, files
 	}
 	slices.Sort(paths)
 	for _, p := range paths {
-		if err := putBytes(ctx, s.store, prefix+p, files[p], contentType(p), cacheNone); err != nil {
+		if err := store.PutBytes(ctx, s.Store, prefix+p, files[p], contentType(p), store.CacheNone); err != nil {
 			return err
 		}
 	}
-	if err := putBytes(ctx, s.store, prefix+"InRelease", raw, contentType("InRelease"), cacheNone); err != nil {
+	if err := store.PutBytes(ctx, s.Store, prefix+"InRelease", raw, contentType("InRelease"), store.CacheNone); err != nil {
 		return err
 	}
-	s.logf("%s: snapshot %s written", src.Name, id)
+	s.Logf("%s: snapshot %s written", src.Name, id)
 	return nil
 }
 
 // applyLive makes the newest snapshot live, or the held one.
-func (s *syncer) applyLive(ctx context.Context, src Source, r *result, hold *Hold) error {
-	want := r.state.Newest
+func (s *Syncer) applyLive(ctx context.Context, src config.Source, r *Result, hold *config.Hold) error {
+	want := r.State.Newest
 	if hold != nil {
 		switch hold.Snapshot {
-		case r.state.Live.Snapshot:
-			want = r.state.Live
-		case r.state.Newest.Snapshot:
-			want = r.state.Newest
+		case r.State.Live.Snapshot:
+			want = r.State.Live
+		case r.State.Newest.Snapshot:
+			want = r.State.Newest
 		default:
 			v, err := s.snapshotVersion(ctx, src, hold.Snapshot)
 			if err != nil {
@@ -363,21 +369,21 @@ func (s *syncer) applyLive(ctx context.Context, src Source, r *result, hold *Hol
 			want = Snap{Snapshot: hold.Snapshot, Version: v}
 		}
 	}
-	if want.Snapshot == "" || want.Snapshot == r.state.Live.Snapshot {
+	if want.Snapshot == "" || want.Snapshot == r.State.Live.Snapshot {
 		return nil
 	}
 	if err := s.goLive(ctx, src, want.Snapshot); err != nil {
 		return err
 	}
-	r.state.Live = want
-	s.logf("%s: live is now %s", src.Name, want.Snapshot)
+	r.State.Live = want
+	s.Logf("%s: live is now %s", src.Name, want.Snapshot)
 	return nil
 }
 
 // goLive copies a snapshot's files to the live dists/, InRelease last.
-func (s *syncer) goLive(ctx context.Context, src Source, id string) error {
+func (s *Syncer) goLive(ctx context.Context, src config.Source, id string) error {
 	from, to := snapshotPrefix(src, id), src.Name+"/dists/"+src.Suite+"/"
-	objs, err := s.store.List(ctx, from)
+	objs, err := s.Store.List(ctx, from)
 	if err != nil {
 		return err
 	}
@@ -393,7 +399,7 @@ func (s *syncer) goLive(ctx context.Context, src Source, id string) error {
 	slices.Sort(keys)
 	for _, k := range append(keys, from+"InRelease") {
 		rel := strings.TrimPrefix(k, from)
-		if err := s.store.Copy(ctx, k, to+rel, contentType(rel), cacheNone); err != nil {
+		if err := s.Store.Copy(ctx, k, to+rel, contentType(rel), store.CacheNone); err != nil {
 			return err
 		}
 	}
@@ -401,9 +407,9 @@ func (s *syncer) goLive(ctx context.Context, src Source, id string) error {
 }
 
 // snapshotVersion reads a snapshot's main package version from the bucket.
-func (s *syncer) snapshotVersion(ctx context.Context, src Source, id string) (string, error) {
+func (s *Syncer) snapshotVersion(ctx context.Context, src config.Source, id string) (string, error) {
 	prefix := snapshotPrefix(src, id)
-	objs, err := s.store.List(ctx, prefix)
+	objs, err := s.Store.List(ctx, prefix)
 	if err != nil {
 		return "", err
 	}
@@ -413,12 +419,12 @@ func (s *syncer) snapshotVersion(ctx context.Context, src Source, id string) (st
 	files := map[string][]byte{}
 	for _, c := range src.Components {
 		for _, cpu := range append(slices.Clone(src.CPUs), "all") {
-			for _, v := range variants[:3] {
+			for _, v := range apt.Variants[:3] {
 				p := c + "/binary-" + cpu + "/Packages" + v
 				if _, ok := objs[prefix+p]; !ok {
 					continue
 				}
-				if files[p], err = s.store.Get(ctx, prefix+p); err != nil {
+				if files[p], err = s.Store.Get(ctx, prefix+p); err != nil {
 					return "", err
 				}
 				break
@@ -434,7 +440,7 @@ func (s *syncer) snapshotVersion(ctx context.Context, src Source, id string) (st
 
 // get fetches a file, with a few tries, and returns the URL it came from after any redirect. It
 // reads at most limit+1 bytes: the caller checks the size.
-func (s *syncer) get(ctx context.Context, u string, limit int64) ([]byte, string, error) {
+func (s *Syncer) get(ctx context.Context, u string, limit int64) ([]byte, string, error) {
 	var data []byte
 	var final string
 	err := s.retry(ctx, u, func() error {
@@ -452,15 +458,15 @@ func (s *syncer) get(ctx context.Context, u string, limit int64) ([]byte, string
 	return data, final, err
 }
 
-// open starts a download. A 403, 404 or 410 is errNotFound: some publishers answer 403 for a file
-// they don't have.
-func (s *syncer) open(ctx context.Context, u string) (*http.Response, error) {
+// open starts a download. A 403, 404 or 410 is store.ErrNotFound: some publishers answer 403
+// for a file they don't have.
+func (s *Syncer) open(ctx context.Context, u string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", userAgent)
-	resp, err := s.client.Do(req)
+	resp, err := s.Client.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -469,24 +475,24 @@ func (s *syncer) open(ctx context.Context, u string) (*http.Response, error) {
 		return resp, nil
 	case http.StatusForbidden, http.StatusNotFound, http.StatusGone:
 		resp.Body.Close()
-		return nil, fmt.Errorf("%s: %w", u, errNotFound)
+		return nil, fmt.Errorf("%s: %w", u, store.ErrNotFound)
 	}
 	resp.Body.Close()
 	return nil, fmt.Errorf("GET %s: %s", u, resp.Status)
 }
 
 // retry runs f up to three times; a missing file is not tried again.
-func (s *syncer) retry(ctx context.Context, what string, f func() error) error {
-	wait := s.wait
+func (s *Syncer) retry(ctx context.Context, what string, f func() error) error {
+	wait := s.Wait
 	if wait == 0 {
 		wait = 5 * time.Second
 	}
 	var err error
 	for try := 1; ; try++ {
-		if err = f(); err == nil || errors.Is(err, errNotFound) || ctx.Err() != nil || try == 3 {
+		if err = f(); err == nil || errors.Is(err, store.ErrNotFound) || ctx.Err() != nil || try == 3 {
 			return err
 		}
-		s.logf("%s: %v; trying again", what, err)
+		s.Logf("%s: %v; trying again", what, err)
 		select {
 		case <-time.After(time.Duration(try) * wait):
 		case <-ctx.Done():

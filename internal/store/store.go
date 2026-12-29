@@ -1,4 +1,5 @@
-package main
+// Package store is the bucket the mirror copies to.
+package store
 
 import (
 	"bytes"
@@ -19,7 +20,7 @@ import (
 // Store is the bucket. It has no delete: the program never deletes.
 type Store interface {
 	Put(ctx context.Context, key string, body io.ReadSeeker, size int64, contentType, cacheControl string) error
-	Get(ctx context.Context, key string) ([]byte, error) // errNotFound if missing
+	Get(ctx context.Context, key string) ([]byte, error) // ErrNotFound if missing
 	List(ctx context.Context, prefix string) (map[string]Object, error)
 	Copy(ctx context.Context, from, to, contentType, cacheControl string) error
 }
@@ -30,12 +31,13 @@ type Object struct {
 	ETag string // without quotes
 }
 
-var errNotFound = errors.New("not found")
+// ErrNotFound is a key the bucket doesn't have, or a file the publisher doesn't serve.
+var ErrNotFound = errors.New("not found")
 
 // Cache-Control on each upload: the pool's files never change, everything else always can.
 const (
-	cacheImmutable = "public, max-age=31536000, immutable"
-	cacheNone      = "no-cache"
+	CacheImmutable = "public, max-age=31536000, immutable"
+	CacheNone      = "no-cache"
 )
 
 // target is a storage provider. Each has its own secrets, read from the environment.
@@ -59,7 +61,8 @@ var targets = map[string]target{
 
 var accountRE = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
-func openTarget(name string) (Store, error) {
+// Open opens a target's bucket with the secrets in the environment.
+func Open(name string) (Store, error) {
 	t, ok := targets[name]
 	if !ok {
 		return nil, fmt.Errorf("unknown target %q", name)
@@ -117,7 +120,7 @@ func (s *s3Store) Get(ctx context.Context, key string) ([]byte, error) {
 	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{Bucket: &s.bucket, Key: &key})
 	if err != nil {
 		if errors.As(err, new(*types.NoSuchKey)) {
-			return nil, errNotFound
+			return nil, ErrNotFound
 		}
 		return nil, s.clean(err)
 	}
@@ -150,7 +153,7 @@ func (s *s3Store) Copy(ctx context.Context, from, to, contentType, cacheControl 
 	return s.clean(err)
 }
 
-// putBytes uploads a small file.
-func putBytes(ctx context.Context, st Store, key string, data []byte, contentType, cacheControl string) error {
+// PutBytes uploads a small file.
+func PutBytes(ctx context.Context, st Store, key string, data []byte, contentType, cacheControl string) error {
 	return st.Put(ctx, key, bytes.NewReader(data), int64(len(data)), contentType, cacheControl)
 }

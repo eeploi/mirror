@@ -1,4 +1,4 @@
-package main
+package store
 
 import (
 	"context"
@@ -35,27 +35,27 @@ func TestS3Store(t *testing.T) {
 	st := newS3Store(srv.URL, "mirror-eeloo-org", "id", "secret", "")
 	ctx := context.Background()
 
-	if err := st.Put(ctx, "nginx/pool/a+b.deb", strings.NewReader("abc"), 3, "application/vnd.debian.binary-package", cacheImmutable); err != nil {
+	if err := st.Put(ctx, "nginx/pool/a+b.deb", strings.NewReader("abc"), 3, "application/vnd.debian.binary-package", CacheImmutable); err != nil {
 		t.Fatal(err)
 	}
 	put := got[0]
 	if put.Method != http.MethodPut || put.URL.EscapedPath() != "/mirror-eeloo-org/nginx/pool/a%2Bb.deb" ||
-		put.Header.Get("Cache-Control") != cacheImmutable || bodies[0] != "abc" || put.Header.Get("X-Amz-Checksum-Crc32") != "" {
+		put.Header.Get("Cache-Control") != CacheImmutable || bodies[0] != "abc" || put.Header.Get("X-Amz-Checksum-Crc32") != "" {
 		t.Errorf("put: %s %s %v %q", put.Method, put.URL.EscapedPath(), put.Header, bodies[0])
 	}
 	objs, err := st.List(ctx, "nginx/")
 	if err != nil || objs["nginx/pool/a+b.deb"] != (Object{3, "900150983cd24fb0d6963f7d28e17f72"}) {
 		t.Errorf("list: %v %+v", err, objs)
 	}
-	if _, err := st.Get(ctx, "nginx/dists/resolute/InRelease"); err != errNotFound {
+	if _, err := st.Get(ctx, "nginx/dists/resolute/InRelease"); err != ErrNotFound {
 		t.Errorf("get: %v", err)
 	}
-	if err := st.Copy(ctx, "snapshots/nginx/x/dists/resolute/InRelease", "nginx/dists/resolute/InRelease", "application/octet-stream", cacheNone); err != nil {
+	if err := st.Copy(ctx, "snapshots/nginx/x/dists/resolute/InRelease", "nginx/dists/resolute/InRelease", "application/octet-stream", CacheNone); err != nil {
 		t.Fatal(err)
 	}
 	cp := got[len(got)-1]
 	if cp.Header.Get("X-Amz-Copy-Source") != "mirror-eeloo-org/snapshots/nginx/x/dists/resolute/InRelease" ||
-		cp.Header.Get("X-Amz-Metadata-Directive") != "REPLACE" || cp.Header.Get("Cache-Control") != cacheNone {
+		cp.Header.Get("X-Amz-Metadata-Directive") != "REPLACE" || cp.Header.Get("Cache-Control") != CacheNone {
 		t.Errorf("copy: %v", cp.Header)
 	}
 }
