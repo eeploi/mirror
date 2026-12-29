@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"html/template"
+	"net/url"
 	"time"
 
 	"github.com/eeploi/mirror/internal/config"
@@ -60,7 +61,7 @@ func NewReport(src config.Source, r sync.Result, hold *config.Hold) Report {
 }
 
 // The page's only script is Tailwind's browser build, pinned to one version and its hash.
-var page = template.Must(template.New("page").Parse(`<!DOCTYPE html>
+var page = template.Must(template.New("page").Funcs(template.FuncMap{"domain": domain}).Parse(`<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -81,7 +82,7 @@ also as <a class="underline decoration-neutral-300 underline-offset-2 hover:deco
 <tbody class="divide-y divide-neutral-200">
 {{range .Sources}}<tr class="align-top *:px-3 *:py-2.5">
 <td class="whitespace-nowrap"><code>{{.Name}}</code></td>
-<td><a class="underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500" href="{{.URL}}">{{.URL}}</a> <code class="text-neutral-500">{{.Suite}}</code></td>
+<td><a class="underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500" href="{{.URL}}">{{domain .URL}}</a> <code class="text-neutral-500">{{.Suite}}</code></td>
 <td class="whitespace-nowrap"><code>{{.Live}}</code></td>
 <td class="whitespace-nowrap"><code>{{.Publisher}}</code></td>
 <td class="min-w-48 {{if eq .Status "behind"}}text-red-700{{else if eq .Status "held"}}text-amber-700{{end}}">{{if .Hold}}held until {{.Hold.Until}} because {{.Hold.Reason}}{{else}}{{.Status}}{{end}}{{if .Error}}<br><span class="text-red-700">last run failed: {{.Error}}</span>{{end}}</td>
@@ -93,6 +94,14 @@ also as <a class="underline decoration-neutral-300 underline-offset-2 hover:deco
 </body>
 </html>
 `))
+
+// domain is the URL's host, the publisher's name on the page.
+func domain(raw string) string {
+	if u, err := url.Parse(raw); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return raw
+}
 
 // Write writes manifest.json, then index.html, to the bucket's root.
 func Write(ctx context.Context, st store.Store, run time.Time, reports []Report) error {
