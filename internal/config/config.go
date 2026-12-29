@@ -1,9 +1,9 @@
-package main
+// Package config reads the sources and holds files.
+package config
 
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/eeploi/mirror/internal/apt"
 )
 
 // Source is one line of the sources file.
@@ -21,7 +23,7 @@ type Source struct {
 	Components []string
 	CPUs       []string
 	Package    string // its version is shown on the page
-	keyring    []byte // the pinned key, dearmored for gpgv
+	Keyring    []byte // the pinned key, dearmored for gpgv
 }
 
 // Hold is one line of the holds file: it keeps a source on one snapshot.
@@ -53,8 +55,8 @@ func lines(path string) ([][]string, error) {
 	return out, sc.Err()
 }
 
-// readSources reads the sources file and each source's key; key paths are relative to the file.
-func readSources(path string) ([]Source, error) {
+// ReadSources reads the sources file and each source's key; key paths are relative to the file.
+func ReadSources(path string) ([]Source, error) {
 	rows, err := lines(path)
 	if err != nil {
 		return nil, err
@@ -78,7 +80,7 @@ func readSources(path string) ([]Source, error) {
 		if err != nil {
 			return nil, err
 		}
-		if s.keyring, err = dearmor(armored); err != nil {
+		if s.Keyring, err = apt.Dearmor(armored); err != nil {
 			return nil, fmt.Errorf("%s: %w", f[5], err)
 		}
 		out = append(out, s)
@@ -89,8 +91,8 @@ func readSources(path string) ([]Source, error) {
 	return out, nil
 }
 
-// readHolds reads the holds file. A missing file holds nothing.
-func readHolds(path string, sources []Source) (map[string]Hold, error) {
+// ReadHolds reads the holds file. A missing file holds nothing.
+func ReadHolds(path string, sources []Source) (map[string]Hold, error) {
 	rows, err := lines(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return map[string]Hold{}, nil
@@ -123,46 +125,4 @@ func readHolds(path string, sources []Source) (map[string]Hold, error) {
 		out[f[0]] = h
 	}
 	return out, nil
-}
-
-// State is what the sync knows of a source. It changes only when the source does, so a run with
-// no change commits nothing.
-type State struct {
-	Date   string `json:"date,omitempty"`   // the publisher's InRelease Date
-	SHA256 string `json:"sha256,omitempty"` // of that InRelease
-	Newest Snap   `json:"newest"`
-	Live   Snap   `json:"live"`
-}
-
-// Snap is a snapshot and its main package's version.
-type Snap struct {
-	Snapshot string `json:"snapshot,omitempty"`
-	Version  string `json:"version,omitempty"`
-}
-
-func readState(dir, name string) (State, error) {
-	var st State
-	data, err := os.ReadFile(filepath.Join(dir, name+".json"))
-	if errors.Is(err, os.ErrNotExist) {
-		return st, nil
-	}
-	if err != nil {
-		return st, err
-	}
-	return st, json.Unmarshal(data, &st)
-}
-
-// writeState writes the state file only when it changed.
-func writeState(dir, name string, old, st State) error {
-	if old == st {
-		return nil
-	}
-	data, err := json.MarshalIndent(st, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(dir, name+".json"), append(data, '\n'), 0o644)
 }

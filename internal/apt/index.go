@@ -1,4 +1,4 @@
-package main
+package apt
 
 import (
 	"bufio"
@@ -29,12 +29,12 @@ func cleanPath(p string) bool {
 		!strings.ContainsFunc(p, func(r rune) bool { return r < ' ' || r == '\\' || r == 0x7f })
 }
 
-// variants are the compressions an index can come in. The program reads the first three.
-var variants = []string{"", ".gz", ".bz2", ".xz", ".zst", ".lz4", ".lzma"}
+// Variants are the compressions an index can come in. The program reads the first three.
+var Variants = []string{"", ".gz", ".bz2", ".xz", ".zst", ".lz4", ".lzma"}
 
-// indexGroup is an index file's path without its compression suffix.
-func indexGroup(p string) string {
-	for _, v := range variants[1:] {
+// IndexGroup is an index file's path without its compression suffix.
+func IndexGroup(p string) string {
+	for _, v := range Variants[1:] {
 		if strings.HasSuffix(p, v) {
 			return strings.TrimSuffix(p, v)
 		}
@@ -42,8 +42,8 @@ func indexGroup(p string) string {
 	return p
 }
 
-// readIndex returns a Packages index, uncompressed, from the variants fetched.
-func readIndex(files map[string][]byte, group string) ([]byte, bool, error) {
+// ReadIndex returns a Packages index, uncompressed, from the variants fetched.
+func ReadIndex(files map[string][]byte, group string) ([]byte, bool, error) {
 	if data, ok := files[group]; ok {
 		return data, true, nil
 	}
@@ -59,7 +59,7 @@ func readIndex(files map[string][]byte, group string) ([]byte, bool, error) {
 		out, err := io.ReadAll(bzip2.NewReader(bytes.NewReader(data)))
 		return out, true, err
 	}
-	for _, v := range variants[3:] {
+	for _, v := range Variants[3:] {
 		if _, ok := files[group+v]; ok {
 			return nil, true, fmt.Errorf("%s: only %s, which this program can't read", group, v)
 		}
@@ -67,8 +67,8 @@ func readIndex(files map[string][]byte, group string) ([]byte, bool, error) {
 	return nil, false, nil
 }
 
-// parsePackages reads the packages of one Packages index.
-func parsePackages(data []byte) ([]Package, error) {
+// ParsePackages reads the packages of one Packages index.
+func ParsePackages(data []byte) ([]Package, error) {
 	var out []Package
 	var p Package
 	flush := func() error {
@@ -125,8 +125,8 @@ func parsePackages(data []byte) ([]Package, error) {
 	return out, nil
 }
 
-// compareVersions compares two Debian versions as dpkg does: <0, 0 or >0.
-func compareVersions(a, b string) int {
+// CompareVersions compares two Debian versions as dpkg does: <0, 0 or >0.
+func CompareVersions(a, b string) int {
 	ea, ua, ra := splitVersion(a)
 	eb, ub, rb := splitVersion(b)
 	if ea != eb {

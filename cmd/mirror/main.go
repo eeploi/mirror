@@ -14,6 +14,11 @@ import (
 	"os/signal"
 	"path/filepath"
 	"time"
+
+	"github.com/eeploi/mirror/internal/config"
+	"github.com/eeploi/mirror/internal/page"
+	"github.com/eeploi/mirror/internal/store"
+	"github.com/eeploi/mirror/internal/sync"
 )
 
 func main() {
@@ -51,50 +56,50 @@ func run(ctx context.Context, o options) error {
 	if !filepath.IsAbs(o.gpgv) {
 		return errors.New("-gpgv must be an absolute path")
 	}
-	sources, err := readSources(o.sources)
+	sources, err := config.ReadSources(o.sources)
 	if err != nil {
 		return err
 	}
-	holds, err := readHolds(o.holds, sources)
+	holds, err := config.ReadHolds(o.holds, sources)
 	if err != nil {
 		return err
 	}
-	store, err := openTarget(o.target)
+	bucket, err := store.Open(o.target)
 	if err != nil {
 		return err
 	}
-	s := &syncer{
-		store:   store,
-		client:  &http.Client{Timeout: 30 * time.Minute},
-		gpgv:    o.gpgv,
-		workers: o.workers,
-		logf:    log.Printf,
+	s := &sync.Syncer{
+		Store:   bucket,
+		Client:  &http.Client{Timeout: 30 * time.Minute},
+		GPGV:    o.gpgv,
+		Workers: o.workers,
+		Logf:    log.Printf,
 	}
 
 	started := time.Now().UTC()
-	var reports []report
+	var reports []page.Report
 	failed := 0
 	for _, src := range sources {
-		st, err := readState(o.state, src.Name)
+		st, err := sync.ReadState(o.state, src.Name)
 		if err != nil {
 			return err
 		}
 		hold, held := holds[src.Name]
-		var h *Hold
+		var h *config.Hold
 		if held {
 			h = &hold
 		}
-		r := s.source(ctx, src, st, h)
-		if r.err != nil {
+		r := s.Source(ctx, src, st, h)
+		if r.Err != nil {
 			failed++
-			log.Printf("%s: %v", src.Name, r.err)
+			log.Printf("%s: %v", src.Name, r.Err)
 		}
-		if err := writeState(o.state, src.Name, st, r.state); err != nil {
+		if err := sync.WriteState(o.state, src.Name, st, r.State); err != nil {
 			return err
 		}
-		reports = append(reports, newReport(src, r, h))
+		reports = append(reports, page.NewReport(src, r, h))
 	}
-	if err := writePage(ctx, store, started, reports); err != nil {
+	if err := page.Write(ctx, bucket, started, reports); err != nil {
 		return fmt.Errorf("page: %w", err)
 	}
 	if failed > 0 {

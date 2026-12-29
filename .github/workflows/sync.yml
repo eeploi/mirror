@@ -33,7 +33,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_R2_ACCESS_KEY_ID }}
           CLOUDFLARE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_R2_SECRET_ACCESS_KEY }}
-        run: go run . sync -target cloudflare-r2 -gpgv /usr/bin/gpgv
+        run: go run ./cmd/mirror sync -target cloudflare-r2 -gpgv /usr/bin/gpgv
       # Also after a failed sync: the state holds every step that succeeded.
       - name: Commit the state
         if: always()

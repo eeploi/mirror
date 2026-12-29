@@ -1,4 +1,5 @@
-package main
+// Package page writes the overview page: index.html and manifest.json.
+package page
 
 import (
 	"bytes"
@@ -6,10 +7,14 @@ import (
 	"encoding/json"
 	"html/template"
 	"time"
+
+	"github.com/eeploi/mirror/internal/config"
+	"github.com/eeploi/mirror/internal/store"
+	"github.com/eeploi/mirror/internal/sync"
 )
 
-// report is one source on the page and in manifest.json.
-type report struct {
+// Report is one source on the page and in manifest.json.
+type Report struct {
 	Name      string      `json:"name"`
 	URL       string      `json:"url"`
 	Suite     string      `json:"suite"`
@@ -31,14 +36,15 @@ type holdReport struct {
 
 type manifest struct {
 	Run     string   `json:"run"` // when the last run started
-	Sources []report `json:"sources"`
+	Sources []Report `json:"sources"`
 }
 
-func newReport(src Source, r result, hold *Hold) report {
-	rep := report{
+// NewReport is a source as one run left it.
+func NewReport(src config.Source, r sync.Result, hold *config.Hold) Report {
+	rep := Report{
 		Name: src.Name, URL: src.URL, Suite: src.Suite,
-		Live: r.state.Live.Snapshot, Newest: r.state.Newest.Snapshot, Publisher: r.publisher,
-		Package: src.Package, Version: r.state.Live.Version, Status: "current",
+		Live: r.State.Live.Snapshot, Newest: r.State.Newest.Snapshot, Publisher: r.Publisher,
+		Package: src.Package, Version: r.State.Live.Version, Status: "current",
 	}
 	switch {
 	case hold != nil:
@@ -47,8 +53,8 @@ func newReport(src Source, r result, hold *Hold) report {
 	case rep.Live == "" || rep.Publisher > rep.Live:
 		rep.Status = "behind"
 	}
-	if r.err != nil {
-		rep.Error = r.err.Error()
+	if r.Err != nil {
+		rep.Error = r.Err.Error()
 	}
 	return rep
 }
@@ -88,19 +94,19 @@ also as <a href="manifest.json">manifest.json</a>.</p>
 </html>
 `))
 
-// writePage writes manifest.json, then index.html, to the bucket's root.
-func writePage(ctx context.Context, st Store, run time.Time, reports []report) error {
+// Write writes manifest.json, then index.html, to the bucket's root.
+func Write(ctx context.Context, st store.Store, run time.Time, reports []Report) error {
 	m := manifest{Run: run.Format(time.RFC3339), Sources: reports}
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := putBytes(ctx, st, "manifest.json", append(data, '\n'), "application/json", cacheNone); err != nil {
+	if err := store.PutBytes(ctx, st, "manifest.json", append(data, '\n'), "application/json", store.CacheNone); err != nil {
 		return err
 	}
 	var html bytes.Buffer
 	if err := page.Execute(&html, m); err != nil {
 		return err
 	}
-	return putBytes(ctx, st, "index.html", html.Bytes(), "text/html; charset=utf-8", cacheNone)
+	return store.PutBytes(ctx, st, "index.html", html.Bytes(), "text/html; charset=utf-8", store.CacheNone)
 }
