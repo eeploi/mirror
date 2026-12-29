@@ -38,10 +38,27 @@ func TestPage(t *testing.T) {
 		t.Fatalf("manifest: %v %+v", err, got)
 	}
 	html := string(m.Data("index.html"))
-	if !strings.Contains(html, "held until 2027-01-15 because &lt;b&gt;breaks&lt;/b&gt;") || strings.Contains(html, "<script") {
+	if !strings.Contains(html, "held until 2027-01-15 because &lt;b&gt;breaks&lt;/b&gt;") {
 		t.Errorf("page:\n%s", html)
+	}
+	if !strings.Contains(html, `text-amber-700">held until`) || !strings.Contains(html, `text-red-700">behind`) ||
+		!strings.Contains(html, `<span class="text-red-700">last run failed: boom`) {
+		t.Errorf("held must be amber, behind and errors red:\n%s", html)
 	}
 	if m.Objs["index.html"].CacheControl != store.CacheNone || m.Objs["manifest.json"].CacheControl != store.CacheNone {
 		t.Error("the page must not be cached")
+	}
+}
+
+// Tailwind is pinned to one version and its hash. A new version needs both changed here and in the page.
+func TestTailwindPinned(t *testing.T) {
+	var b strings.Builder
+	if err := page.Execute(&b, manifest{}); err != nil {
+		t.Fatal(err)
+	}
+	const script = `<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js" ` +
+		`integrity="sha384-t+qLIxS5zM/KF99/doWY+dxTsavdvgayaZt8A9ntLsUjEkiXzYl5M3Ij8zVFPL9j" crossorigin="anonymous"></script>`
+	if html := b.String(); strings.Count(html, "<script") != 1 || !strings.Contains(html, script) {
+		t.Errorf("want only the pinned Tailwind script:\n%s", html)
 	}
 }
