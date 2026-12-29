@@ -38,7 +38,8 @@ func TestPage(t *testing.T) {
 		t.Fatalf("manifest: %v %+v", err, got)
 	}
 	html := string(m.Data("index.html"))
-	if !strings.Contains(html, "held until 2027-01-15 because &lt;b&gt;breaks&lt;/b&gt;") {
+	if !strings.Contains(html, "held until 2027-01-15 because &lt;b&gt;breaks&lt;/b&gt;") ||
+		!strings.Contains(html, `href="https://nginx.org/packages/ubuntu/">nginx.org</a>`) {
 		t.Errorf("page:\n%s", html)
 	}
 	if !strings.Contains(html, `text-amber-700">held until`) || !strings.Contains(html, `text-red-700">behind`) ||
