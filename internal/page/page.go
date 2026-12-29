@@ -81,17 +81,18 @@ var page = template.Must(template.New("page").Funcs(template.FuncMap{"domain": d
 <a class="underline decoration-neutral-300 underline-offset-2 hover:text-neutral-800 hover:decoration-neutral-500" href="manifest.json">manifest.json</a>
 </p>
 </header>
-<div class="mt-6 overflow-x-auto">
+<p class="mt-6 text-sm text-neutral-500">Each date is when the publisher released that update, in UTC. <span class="text-emerald-700">✓ same</span>: this mirror serves the publisher's newest.</p>
+<div class="mt-3 overflow-x-auto">
 <table class="w-full text-left text-sm">
 <thead class="border-b border-neutral-300 text-neutral-500">
-<tr class="*:whitespace-nowrap *:px-3 *:py-2 *:font-medium"><th>Source</th><th>Publisher</th><th>Live snapshot</th><th>Newest at the publisher</th><th>Status</th><th>Version</th></tr>
+<tr class="*:whitespace-nowrap *:px-3 *:py-2 *:font-medium"><th>Source</th><th>Publisher</th><th>Served here</th><th>Publisher's newest</th><th>Status</th><th>Version</th></tr>
 </thead>
 <tbody class="divide-y divide-neutral-200">
 {{range .Sources}}<tr class="align-top *:px-3 *:py-2.5">
 <td class="whitespace-nowrap"><code>{{.Name}}</code></td>
 <td><a class="underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500" href="{{.URL}}">{{domain .URL}}</a> <code class="text-neutral-500">{{.Suite}}</code></td>
 <td class="whitespace-nowrap"><code title="{{.Live}}">{{when .Live}}</code></td>
-<td class="whitespace-nowrap">{{if and .Live (eq .Publisher .Live)}}<span class="text-emerald-700" title="same as live">✓</span>{{else}}<code title="{{.Publisher}}">{{when .Publisher}}</code>{{end}}</td>
+<td class="whitespace-nowrap">{{if and .Live (eq .Publisher .Live)}}<span class="text-emerald-700">✓ same</span>{{else}}<code title="{{.Publisher}}">{{when .Publisher}}</code>{{end}}</td>
 <td class="min-w-48 {{if eq .Status "behind"}}text-red-700{{else if eq .Status "held"}}text-amber-700{{end}}">{{if .Hold}}held until {{.Hold.Until}} because {{.Hold.Reason}}{{else}}{{.Status}}{{end}}{{if .Error}}<br><span class="text-red-700">last run failed: {{.Error}}</span>{{end}}</td>
 <td class="whitespace-nowrap"><code>{{.Package}}</code><br><code>{{.Version}}</code></td>
 </tr>

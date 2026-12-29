@@ -42,7 +42,7 @@ func TestPage(t *testing.T) {
 		!strings.Contains(html, `href="https://nginx.org/packages/ubuntu/">nginx.org</a>`) ||
 		!strings.Contains(html, `<code title="20261201T000000Z">2026-12-01 00:00</code>`) ||
 		!strings.Contains(html, `<code title="20261202T000000Z">2026-12-02 00:00</code>`) ||
-		strings.Count(html, "✓") != 1 ||
+		strings.Count(html, "✓ same") != 2 ||
 		!strings.Contains(html, `Last run <time class="font-mono text-neutral-700" datetime="2026-12-01T10:00:00Z">2026-12-01 10:00</time> UTC`) {
 		t.Errorf("page:\n%s", html)
 	}
