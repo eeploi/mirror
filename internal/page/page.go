@@ -59,37 +59,37 @@ func NewReport(src config.Source, r sync.Result, hold *config.Hold) Report {
 	return rep
 }
 
+// The page's only script is Tailwind's browser build, pinned to one version and its hash.
 var page = template.Must(template.New("page").Parse(`<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>mirror.eeloo.org</title>
-<style>
-body { font: 15px/1.5 system-ui, sans-serif; margin: 2rem auto; max-width: 70rem; padding: 0 1rem; color: #222; }
-table { border-collapse: collapse; width: 100%; }
-th, td { text-align: left; padding: .4rem .6rem; border-bottom: 1px solid #ddd; vertical-align: top; }
-code { font-size: 13px; }
-.behind, .error { color: #b00020; }
-.held { color: #8a5a00; }
-</style>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js" integrity="sha384-t+qLIxS5zM/KF99/doWY+dxTsavdvgayaZt8A9ntLsUjEkiXzYl5M3Ij8zVFPL9j" crossorigin="anonymous"></script>
 </head>
-<body>
-<h1>mirror.eeloo.org</h1>
-<p>Copies of {{len .Sources}} apt sources, with each publisher's signatures unchanged. Last run: {{.Run}}.
-Source: <a href="https://github.com/eeploi/mirror">github.com/eeploi/mirror</a>,
-also as <a href="manifest.json">manifest.json</a>.</p>
-<table>
-<tr><th>Source</th><th>Publisher</th><th>Live snapshot</th><th>Newest at the publisher</th><th>Status</th><th>Version</th></tr>
-{{range .Sources}}<tr>
-<td><code>{{.Name}}</code></td>
-<td><a href="{{.URL}}">{{.URL}}</a> <code>{{.Suite}}</code></td>
-<td><code>{{.Live}}</code></td>
-<td><code>{{.Publisher}}</code></td>
-<td class="{{.Status}}">{{if .Hold}}held until {{.Hold.Until}} because {{.Hold.Reason}}{{else}}{{.Status}}{{end}}{{if .Error}}<br><span class="error">last run failed: {{.Error}}</span>{{end}}</td>
-<td><code>{{.Package}} {{.Version}}</code></td>
+<body class="mx-auto max-w-7xl px-4 py-10 text-neutral-800 antialiased">
+<h1 class="text-2xl font-semibold tracking-tight text-neutral-900">mirror.eeloo.org</h1>
+<p class="mt-3 max-w-3xl leading-relaxed text-neutral-600">Copies of {{len .Sources}} apt sources, with each publisher's signatures unchanged. Last run: {{.Run}}.
+Source: <a class="underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500" href="https://github.com/eeploi/mirror">github.com/eeploi/mirror</a>,
+also as <a class="underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500" href="manifest.json">manifest.json</a>.</p>
+<div class="mt-8 overflow-x-auto">
+<table class="w-full text-left text-sm">
+<thead class="border-b border-neutral-300 text-neutral-500">
+<tr class="*:whitespace-nowrap *:px-3 *:py-2 *:font-medium"><th>Source</th><th>Publisher</th><th>Live snapshot</th><th>Newest at the publisher</th><th>Status</th><th>Version</th></tr>
+</thead>
+<tbody class="divide-y divide-neutral-200">
+{{range .Sources}}<tr class="align-top *:px-3 *:py-2.5">
+<td class="whitespace-nowrap"><code>{{.Name}}</code></td>
+<td><a class="underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500" href="{{.URL}}">{{.URL}}</a> <code class="text-neutral-500">{{.Suite}}</code></td>
+<td class="whitespace-nowrap"><code>{{.Live}}</code></td>
+<td class="whitespace-nowrap"><code>{{.Publisher}}</code></td>
+<td class="min-w-48 {{if eq .Status "behind"}}text-red-700{{else if eq .Status "held"}}text-amber-700{{end}}">{{if .Hold}}held until {{.Hold.Until}} because {{.Hold.Reason}}{{else}}{{.Status}}{{end}}{{if .Error}}<br><span class="text-red-700">last run failed: {{.Error}}</span>{{end}}</td>
+<td class="whitespace-nowrap"><code>{{.Package}}</code><br><code>{{.Version}}</code></td>
 </tr>
-{{end}}</table>
+{{end}}</tbody>
+</table>
+</div>
 </body>
 </html>
 `))
