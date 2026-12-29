@@ -81,8 +81,7 @@ var page = template.Must(template.New("page").Funcs(template.FuncMap{"domain": d
 <a class="underline decoration-neutral-300 underline-offset-2 hover:text-neutral-800 hover:decoration-neutral-500" href="manifest.json">manifest.json</a>
 </p>
 </header>
-<p class="mt-6 text-sm text-neutral-500">Each date is when the publisher released that update, in UTC. <span class="text-emerald-700">✓ same</span>: this mirror serves the publisher's newest.</p>
-<div class="mt-3 overflow-x-auto">
+<div class="mt-6 overflow-x-auto">
 <table class="w-full text-left text-sm">
 <thead class="border-b border-neutral-300 text-neutral-500">
 <tr class="*:whitespace-nowrap *:px-3 *:py-2 *:font-medium"><th>Source</th><th>Publisher</th><th>Served here</th><th>Publisher's newest</th><th>Status</th><th>Version</th></tr>
@@ -99,6 +98,7 @@ var page = template.Must(template.New("page").Funcs(template.FuncMap{"domain": d
 {{end}}</tbody>
 </table>
 </div>
+<p class="mt-4 text-sm text-neutral-500">Each date is when the publisher released that update, in UTC.</p>
 </body>
 </html>
 `))
