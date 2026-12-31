@@ -1,0 +1,12 @@
+{
+  "date": "Tue, 08 Dec 2026 13:12:29 UTC",
+  "sha256": "3a47419d6747174e93589ab6386a8a621dac206c7aa770dc4601603d653644f1",
+  "newest": {
+    "snapshot": "20261208T131229Z",
+    "version": "6:8.12.2-1rl1~resolute1"
+  },
+  "live": {
+    "snapshot": "20261208T131229Z",
+    "version": "6:8.12.2-1rl1~resolute1"
+  }
+}
