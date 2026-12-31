@@ -1,3 +1,4 @@
 # Keeps a source on one snapshot, one line per source:
 # source  snapshot  end date  reason
 # Example: sury-php 20261228T200405Z 2027-01-15 php8.5-fpm 8.5.2 breaks sessions
+sury-php 20261228T200405Z 2027-01-15 hold test
