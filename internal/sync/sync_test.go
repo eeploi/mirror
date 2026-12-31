@@ -299,3 +299,24 @@ func TestCRLFInRelease(t *testing.T) {
 		t.Fatalf("err %v, state %+v", r.Err, r.State)
 	}
 }
+
+// Version reads the main package from a signed source and writes nothing.
+func TestVersion(t *testing.T) {
+	f := newFixture(t)
+	writes := len(f.store.Writes)
+	if v, err := f.s.Version(context.Background(), f.src); err != nil || v != "1.30.1-1~resolute" {
+		t.Fatalf("%q %v", v, err)
+	}
+	src := f.src
+	src.Package = "none"
+	if _, err := f.s.Version(context.Background(), src); err == nil {
+		t.Error("a missing package: no error")
+	}
+	f.repo.Publish(day2, fake.Keys.Other, pkgs2...)
+	if _, err := f.s.Version(context.Background(), f.src); err == nil {
+		t.Error("another key: no error")
+	}
+	if len(f.store.Writes) != writes {
+		t.Error("Version wrote to the bucket")
+	}
+}

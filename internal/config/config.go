@@ -69,19 +69,17 @@ func ReadSources(path string) ([]Source, error) {
 		}
 		s := Source{Name: f[0], URL: strings.TrimSuffix(f[1], "/") + "/", Suite: f[2],
 			Components: strings.Split(f[3], ","), CPUs: strings.Split(f[4], ","), Package: f[6]}
-		if !nameRE.MatchString(s.Name) || s.Name == "snapshots" || seen[s.Name] {
+		// eeloo/ holds our own builds, published by their own repos: a copy never writes there.
+		if !nameRE.MatchString(s.Name) || s.Name == "snapshots" || s.Name == "eeloo" || seen[s.Name] {
 			return nil, fmt.Errorf("%s: bad or repeated source name %q", path, s.Name)
 		}
 		seen[s.Name] = true
 		if !strings.HasPrefix(s.URL, "https://") {
 			return nil, fmt.Errorf("%s: %s: the URL must be https", path, s.Name)
 		}
-		armored, err := os.ReadFile(filepath.Join(filepath.Dir(path), f[5]))
-		if err != nil {
+		var err error
+		if s.Keyring, err = ReadKey(filepath.Join(filepath.Dir(path), f[5])); err != nil {
 			return nil, err
-		}
-		if s.Keyring, err = apt.Dearmor(armored); err != nil {
-			return nil, fmt.Errorf("%s: %w", f[5], err)
 		}
 		out = append(out, s)
 	}
@@ -89,6 +87,19 @@ func ReadSources(path string) ([]Source, error) {
 		return nil, fmt.Errorf("%s: no sources", path)
 	}
 	return out, nil
+}
+
+// ReadKey reads an armored key file and dearmors it for gpgv.
+func ReadKey(path string) ([]byte, error) {
+	armored, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	keyring, err := apt.Dearmor(armored)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return keyring, nil
 }
 
 // ReadHolds reads the holds file. A missing file holds nothing.
