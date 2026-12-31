@@ -25,6 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The state lives on the state branch. Without that branch this step fails, so a run never starts empty.
+      - id: state
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: state
+          path: state
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -36,16 +43,19 @@ jobs:
         run: go run ./cmd/mirror sync -target cloudflare-r2 -gpgv /usr/bin/gpgv
       # Also after a failed sync: the state holds every step that succeeded.
       - name: Commit the state
-        if: always()
+        if: always() && steps.state.outcome == 'success'
+        working-directory: state
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: |
-          [ -d state ] || exit 0
-          git add state
+          git add -A
           git diff --cached --quiet && exit 0
-          changed=$(git diff --cached --name-only | sed 's|state/||; s|\.json$||' | paste -sd, - | sed 's/,/, /g')
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -q -m "Sync: $changed"
+          changed=$(git diff --cached --name-only | sed 's|\.json$||' | paste -sd, - | sed 's/,/, /g')
+          git commit -q -m "Sync: $changed"
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
-          git -c http.extraheader="$auth" pull -q --rebase origin main
-          git -c http.extraheader="$auth" push -q origin HEAD:main
+          git -c http.extraheader="$auth" pull -q --rebase origin state
+          git -c http.extraheader="$auth" push -q origin HEAD:state
