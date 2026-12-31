@@ -102,6 +102,50 @@ func (s *Syncer) update(ctx context.Context, src config.Source, r *Result, hold 
 	return s.applyLive(ctx, src, r, hold)
 }
 
+// Version reads the main package's version from a source's signed indexes. It copies nothing.
+func (s *Syncer) Version(ctx context.Context, src config.Source) (string, error) {
+	raw, base, err := s.fetchInRelease(ctx, src)
+	if err != nil {
+		return "", err
+	}
+	text, err := apt.Verify(ctx, s.GPGV, src.Keyring, raw)
+	if err != nil {
+		return "", err
+	}
+	rel, err := apt.ParseRelease(text)
+	if err != nil {
+		return "", err
+	}
+	if rel.Suite != src.Suite && rel.Codename != src.Suite {
+		return "", fmt.Errorf("InRelease is for %s (%s), not %s", rel.Codename, rel.Suite, src.Suite)
+	}
+	files, err := s.fetchIndexes(ctx, src, base, rel)
+	if err != nil {
+		return "", err
+	}
+	pkgs, err := readPackages(src, files)
+	if err != nil {
+		return "", err
+	}
+	v := mainVersion(pkgs, src.Package)
+	if v == "" {
+		return "", fmt.Errorf("%s is not in the index", src.Package)
+	}
+	return v, nil
+}
+
+// Fetch gets a file of at most limit bytes, with a few tries.
+func (s *Syncer) Fetch(ctx context.Context, u string, limit int64) ([]byte, error) {
+	data, _, err := s.get(ctx, u, limit)
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("%s: larger than %d bytes", u, limit)
+	}
+	return data, nil
+}
+
 // fetchInRelease returns the InRelease and the base URL for the rest of this run: after a
 // redirect, every file comes from where the InRelease came from.
 func (s *Syncer) fetchInRelease(ctx context.Context, src config.Source) ([]byte, string, error) {

@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/eeploi/mirror/internal/builds"
 	"github.com/eeploi/mirror/internal/config"
 	"github.com/eeploi/mirror/internal/page"
 	"github.com/eeploi/mirror/internal/store"
@@ -50,8 +51,8 @@ type options struct {
 	workers                             int
 }
 
-// run syncs every source, writes each changed state file, then the page. Any failed source fails
-// the run; the others still sync.
+// run syncs every source, writes each changed state file, looks up our own builds, then writes
+// the page. Any failed source or build fails the run; the others still run.
 func run(ctx context.Context, o options) error {
 	if !filepath.IsAbs(o.gpgv) {
 		return errors.New("-gpgv must be an absolute path")
@@ -63,6 +64,12 @@ func run(ctx context.Context, o options) error {
 	holds, err := config.ReadHolds(o.holds, sources)
 	if err != nil {
 		return err
+	}
+	ours := []builds.Build{builds.ImageMagick}
+	for i := range ours {
+		if ours[i].Source.Keyring, err = config.ReadKey(filepath.Join(filepath.Dir(o.sources), ours[i].Key)); err != nil {
+			return err
+		}
 	}
 	bucket, err := store.Open(o.target)
 	if err != nil {
@@ -99,11 +106,20 @@ func run(ctx context.Context, o options) error {
 		}
 		reports = append(reports, page.NewReport(src, r, h))
 	}
-	if err := page.Write(ctx, bucket, started, reports); err != nil {
+	var built []page.BuildReport
+	for _, b := range ours {
+		r := builds.Check(ctx, s, b)
+		if r.Err != nil {
+			failed++
+			log.Printf("%s: %v", b.Source.Name, r.Err)
+		}
+		built = append(built, page.NewBuildReport(b, r))
+	}
+	if err := page.Write(ctx, bucket, started, reports, built); err != nil {
 		return fmt.Errorf("page: %w", err)
 	}
 	if failed > 0 {
-		return fmt.Errorf("%d of %d sources failed", failed, len(sources))
+		return fmt.Errorf("%d of %d sources and builds failed", failed, len(sources)+len(built))
 	}
 	return nil
 }

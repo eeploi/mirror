@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eeploi/mirror/internal/builds"
 	"github.com/eeploi/mirror/internal/config"
 	"github.com/eeploi/mirror/internal/fake"
 	"github.com/eeploi/mirror/internal/store"
@@ -30,7 +31,7 @@ func TestPage(t *testing.T) {
 	}
 	m := fake.NewStore()
 	run := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-	if err := Write(context.Background(), m, run, []Report{held, behind, current}); err != nil {
+	if err := Write(context.Background(), m, run, []Report{held, behind, current}, nil); err != nil {
 		t.Fatal(err)
 	}
 	var got manifest
@@ -65,5 +66,39 @@ func TestTailwindPinned(t *testing.T) {
 		`integrity="sha384-t+qLIxS5zM/KF99/doWY+dxTsavdvgayaZt8A9ntLsUjEkiXzYl5M3Ij8zVFPL9j" crossorigin="anonymous"></script>`
 	if html := b.String(); strings.Count(html, "<script") != 1 || !strings.Contains(html, script) {
 		t.Errorf("want only the pinned Tailwind script:\n%s", html)
+	}
+}
+
+func TestBuilds(t *testing.T) {
+	b := builds.ImageMagick
+	current := NewBuildReport(b, builds.Result{Ours: "8:7.1.2.39-0eeloo1", Upstream: "7.1.2-39", Ubuntu: "8:7.1.2.18+dfsg1-1"})
+	behind := NewBuildReport(b, builds.Result{Ours: "8:7.1.2.38-0eeloo1", Upstream: "7.1.2-39"})
+	failed := NewBuildReport(b, builds.Result{Err: errors.New("InRelease signature: BADSIG")})
+	if current.Status != "current" || behind.Status != "behind" || failed.Status != "unknown" {
+		t.Fatalf("%s %s %s", current.Status, behind.Status, failed.Status)
+	}
+	m := fake.NewStore()
+	if err := Write(context.Background(), m, time.Now(), nil, []BuildReport{current, behind, failed}); err != nil {
+		t.Fatal(err)
+	}
+	var got manifest
+	if err := json.Unmarshal(m.Data("manifest.json"), &got); err != nil || len(got.Builds) != 3 || got.Builds[0] != current {
+		t.Fatalf("manifest: %v %+v", err, got.Builds)
+	}
+	html := string(m.Data("index.html"))
+	for _, want := range []string{
+		`<h2 class="mt-12 text-xl font-semibold tracking-tight text-neutral-900">Our own builds</h2>`,
+		`<code title="8:7.1.2.39-0eeloo1">7.1.2-39</code>`,
+		`<code>7.1.2-39</code>`,
+		`<code title="8:7.1.2.18&#43;dfsg1-1">7.1.2-18</code>`,
+		`<code>https://mirror.eeloo.org/eeloo/ubuntu/</code>`,
+		`href="https://github.com/eeploi/imagick"`,
+		`text-red-700">behind`,
+		`text-amber-700">unknown<br><span class="text-red-700">last run failed: InRelease signature: BADSIG`,
+		`<code title="">unknown</code>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("page lacks %s", want)
+		}
 	}
 }

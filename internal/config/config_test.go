@@ -51,3 +51,20 @@ func TestRepoSources(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// No source may be named eeloo: that folder holds our own builds.
+func TestNoSourceNamedEeloo(t *testing.T) {
+	dir := t.TempDir()
+	key, err := os.ReadFile(filepath.Join("..", "..", "keys", "nginx.asc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, "k.asc"), key, 0o644)
+	for name, ok := range map[string]bool{"eeloo": false, "snapshots": false, "nginx": true} {
+		p := filepath.Join(dir, "sources")
+		os.WriteFile(p, []byte(name+" https://example.org/apt resolute main amd64 k.asc nginx\n"), 0o644)
+		if _, err := ReadSources(p); (err == nil) != ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
